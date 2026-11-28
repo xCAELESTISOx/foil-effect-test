@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Голографическая наклейка</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@300;600;800&family=Inter:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: тихая ночная витрина, вещь в центре
+   IDEA: голографическая наклейка на карточке трека, которая отклеивается
+   PICTURE: сама WebGL-карточка, большая, по центру
+   COLOUR and TYPE: сливово-чёрный фон, белый, розовый акцент; Inter Tight + Inter
+   LAYOUT: заголовок, сцена, ряд контролов, пояснение под спойлером */
+:root{color-scheme:dark;--bg:#1a0f1f;--ink:#f6f0f8;--mut:#b7a6c2;--acc:#ff8fa3;--line:#3a2742}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(120% 80% at 50% 35%,#2b1834 0%,var(--bg) 60%);background-color:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,44px) max(4vw,16px) 40px}
+h1{font:600 clamp(28px,5vw,40px)/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 8px;text-wrap:balance}
+.lead{color:var(--mut);margin:0 0 4px;max-width:60ch}
+.stage{position:relative;height:clamp(420px,66vh,680px);touch-action:none;cursor:grab}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}
+.err[hidden]{display:none}.err{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);text-align:center;padding:20px}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 20px;align-items:end;padding:18px 0;border-top:1px solid var(--line)}
+.ctl label{display:grid;gap:6px;font-size:14px;color:var(--mut)}
+.row{display:flex;justify-content:space-between;gap:8px}.ctl output{color:var(--ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:var(--acc);margin:0}
+button{font:500 15px Inter,sans-serif;height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:#2a1b31;color:var(--ink);cursor:pointer;white-space:nowrap}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#2a0f17}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+details{border-top:1px solid var(--line);padding:14px 0;color:var(--mut)}
+summary{cursor:pointer;color:var(--ink);font-weight:500;min-height:32px}
+details li{margin:6px 0}
+code{font-size:14px;color:var(--ink);overflow-wrap:anywhere}
+.note{font-size:13px;color:var(--mut);margin-top:8px}
+.ctl button{grid-column:1/-1}
+.padw{display:grid;gap:8px;font-size:14px;color:var(--mut);grid-column:3;grid-row:1/span 4}
+.pad{position:relative;aspect-ratio:1;width:100%;max-width:200px;border-radius:16px;border:1px solid var(--line);touch-action:none;cursor:crosshair;
+ background:linear-gradient(var(--line),var(--line)) center/1px 100% no-repeat,linear-gradient(90deg,var(--line),var(--line)) center/100% 1px no-repeat,#22152a}
+.pad i{position:absolute;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 4px rgba(255,143,163,.25);left:50%;top:50%;pointer-events:none}
+.pad:focus-visible{outline:2px solid var(--acc);outline-offset:3px}
+@media(max-width:600px){.ctl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.padw{grid-column:1/-1;grid-row:auto}.pad{max-width:none;aspect-ratio:auto;height:180px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Голографическая наклейка</h1>
+  <p class="lead">WebGL-шейдер с вашей картой нормалей. Ведите пальцем или курсором по карточке: меняется угол, а с ним цвет плёнки на складках.</p>
+  <div class="stage" id="stage">
+    <canvas id="gl" aria-label="Карточка трека с голографической наклейкой"></canvas>
+    <div class="err" id="err" hidden>WebGL недоступен в этом браузере.</div>
+  </div>
+  <div class="ctl">
+    <label><span class="row">Отклеивание<output id="oPeel">0.25</output></span><input id="peel" type="range" min="0" max="1" step="0.01" value="0.25"></label>
+    <label><span class="row">Глубина складок<output id="oStr">0.1</output></span><input id="str" type="range" min="0" max="3" step="0.05" value="0.1"></label>
+    <label><span class="row">Масштаб текстуры<output id="oTile">1.0</output></span><input id="tile" type="range" min="0.4" max="3" step="0.05" value="1"></label>
+    <label><span class="row">Металличность<output id="oMetal">0.83</output></span><input id="metal" type="range" min="0" max="1" step="0.01" value="0.83"></label>
+    <label><span class="row">Радужность бликов<output id="oIri">0.09</output></span><input id="iri" type="range" min="0" max="1" step="0.01" value="0.09"></label>
+    <label><span class="row">Тиснение текста<output id="oEmb">-0.1</output></span><input id="emb" type="range" min="-2" max="3" step="0.1" value="-0.1"></label>
+    <label><span class="row">Матовость текста<output id="oMatte">0.30</output></span><input id="matte" type="range" min="0" max="1" step="0.01" value="0.3"></label>
+    <label><span class="row">Складки на изнанке<output id="oBack">0.9</output></span><input id="back" type="range" min="0" max="1.5" step="0.05" value="0.9"></label>
+    <div class="padw"><span class="row">Позиция текстуры<output id="oPos">-0.26 · 0.28</output></span>
+      <div class="pad" id="pad" tabindex="0" role="slider" aria-label="Позиция текстуры: стрелки двигают, двойное касание сбрасывает" aria-valuetext="0, 0"><i id="dot"></i></div></div>
+    <button id="auto" aria-pressed="true">Авто</button>
+  </div>
+  <details>
+    <summary>Как это устроено</summary>
+    <ul>
+      <li>Плоскость 80×100 сегментов. В вершинном шейдере всё, что за линией сгиба, наворачивается на цилиндр радиуса <code>r</code>: угол <code>θ = a / r</code>, нормаль <code>D·sinθ + Z·cosθ</code>. Дальше <code>θmax</code> клапан идёт прямо.</li>
+      <li>Касательный базис (T, B, N) сгибается вместе с геометрией, поэтому карта нормалей работает и на загнутом уголке.</li>
+      <li>Цвет: <code>0.5 + 0.5·cos(2π(t + [0, .33, .67]))</code>, где <code>t</code> зависит от <code>dot(n, V)</code>. Это дешёвая имитация интерференции в тонкой плёнке.</li>
+      <li>«Металл»: отражённый вектор смотрит в процедурную студию (тёмный фон, несколько софтбоксов, линия горизонта), а радужность только подкрашивает отражение. Поэтому на складках появляются тёмные и яркие полосы, как у настоящей фольги.</li>
+      <li>Текст — часть фольги: из размытой маски текста берётся градиент и добавляется к нормали (тиснение; минус — продавленный). Складки идут поверх букв, потому что нормаль у них общая. «Матовость» добавляет диффузную печать, освещённую той же нормалью, а под буквами чуть сдвинута фаза радуги.</li>
+      <li>Блики: фейковое окружение по отражённому вектору плюс два источника по Фонгу. Изнанка (<code>!gl_FrontFacing</code>) — матовая бумага с той же картой нормалей и тем же сдвигом, но нормаль взята со знаком минус: гребень снаружи становится ложбинкой изнутри, и складки совпадают с обеих сторон.</li>
+    </ul>
+  </details>
+  <p class="note">Трек и обложка выдуманы для примера.</p>
+</div>
+<script>
+function main(){
+const cv=document.getElementById('gl'),stage=document.getElementById('stage');
+const gl=cv.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
+if(!gl){document.getElementById('err').hidden=false;return}
+gl.getExtension('OES_standard_derivatives');
+
+const VS=`precision highp float;
+attribute vec4 aP;
+uniform mat4 uPV,uM;uniform mat3 uR3;
+uniform vec2 uC,uD;uniform float uT,uRad,uThMax,uBase;
+varying vec2 vUv,vL;varying vec3 vW,vN,vT,vB;
+const vec3 Z=vec3(0.,0.,1.);
+void main(){
+ vec2 p=aP.xy;vUv=aP.zw;vL=p;
+ vec2 L=uC+uD*uT;vec2 Pp=vec2(-uD.y,uD.x);
+ float s=dot(p-L,uD),al=dot(p-L,Pp);
+ vec3 D3=vec3(uD,0.),P3=vec3(Pp,0.);
+ vec3 pos;float th=0.;
+ if(uBase>.5||s>=0.){pos=vec3(p,uBase>.5?-.004:0.);}
+ else{
+  float a=-s,aM=uThMax*uRad;vec3 b=vec3(L,0.)+P3*al;
+  if(a<aM){th=a/uRad;pos=b-D3*uRad*sin(th)+Z*uRad*(1.-cos(th));}
+  else{th=uThMax;vec3 e=b-D3*uRad*sin(th)+Z*uRad*(1.-cos(th));pos=e+(-D3*cos(th)+Z*sin(th))*(a-aM);}
+ }
+ vec3 tD=D3*cos(th)-Z*sin(th);
+ vec3 N=D3*sin(th)+Z*cos(th);
+ vT=uR3*(tD*uD.x+P3*Pp.x);vB=uR3*(tD*uD.y+P3*Pp.y);vN=uR3*N;
+ vec4 w=uM*vec4(pos,1.);vW=w.xyz;gl_Position=uPV*w;
+}`;
+const FS=`#extension GL_OES_standard_derivatives : enable
+precision highp float;
+uniform sampler2D uNrm,uArt,uInk;
+uniform float uBase,uStr,uTile,uHue,uT,uMetal,uIri,uEmb,uMatte,uBack;uniform vec3 uCam;uniform vec2 uC,uD,uSize,uOff;
+varying vec2 vUv,vL;varying vec3 vW,vN,vT,vB;
+float sdR(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+float hgt(vec2 uv){vec4 k=texture2D(uInk,uv);return k.g+k.b/255.;}
+vec2 hgrad(){vec2 ex=vec2(1./1024.,0.),ey=vec2(0.,1./1280.);
+ return vec2((hgt(vUv+ex)-hgt(vUv-ex))*512.,(hgt(vUv+ey)-hgt(vUv-ey))*640.*.8);}
+vec3 iri(float t){return .5+.5*cos(6.2831*(t+vec3(0.,.33,.67)));}
+float studio(vec3 R){
+ float e=.03+.12*smoothstep(-.4,.8,R.y);
+ e+=1.1*smoothstep(.86,.985,dot(R,normalize(vec3(0.,.35,1.))));
+ e+=1.4*smoothstep(.9,.99,dot(R,normalize(vec3(-.55,.6,.6))));
+ e+=.9*smoothstep(.92,.995,dot(R,normalize(vec3(.65,-.1,.75))));
+ e+=.7*exp(-pow((R.y+.15)*9.,2.))*smoothstep(.2,.8,R.z);
+ return e;}
+void main(){
+ float d=sdR(vL,uSize*.5,.07);
+ float aa=max(fwidth(d),.0015);
+ float A=1.-smoothstep(-aa,0.,d);
+ if(A<=0.)discard;
+ vec3 V=normalize(uCam-vW);
+ vec3 L1=normalize(vec3(-.5,.8,1.)),L2=normalize(vec3(.7,-.4,.8));
+ vec3 col;
+ if(uBase>.5){
+  col=texture2D(uArt,vUv).rgb;
+  float s=dot(vL-(uC+uD*uT),uD);
+  float sh=s<0.?1.-.55*exp(s/.07):1.;
+  col*=(.8+.2*max(dot(normalize(vN),L1),0.))*sh;
+ }else if(!gl_FrontFacing){
+  vec3 nm=texture2D(uNrm,vUv*uTile*vec2(1.,uSize.y/uSize.x)+uOff).xyz*2.-1.;
+  nm.xy*=uStr*uBack;
+  nm.xy-=hgrad()*uEmb*.012*uBack;
+  nm=normalize(nm);
+  vec3 n=-normalize(normalize(vT)*nm.x+normalize(vB)*nm.y+normalize(vN)*nm.z);
+  float dif=max(dot(n,L1),0.)*.75+max(dot(n,L2),0.)*.25;
+  float cav=smoothstep(.5,1.,nm.z);
+  float grain=fract(sin(dot(floor(vUv*vec2(900.,1125.)),vec2(12.9898,78.233)))*43758.5453)*.035-.0175;
+  col=vec3(.95,.94,.96)*(.4+.6*dif)*(.8+.2*cav)+grain+.05*pow(max(dot(reflect(-L1,n),V),0.),10.);
+ }else{
+  vec3 nm=texture2D(uNrm,vUv*uTile*vec2(1.,uSize.y/uSize.x)+uOff).xyz*2.-1.;
+  nm.xy*=uStr;
+  nm.xy-=hgrad()*uEmb*.012;
+  nm=normalize(nm);
+  float ink=texture2D(uInk,vUv).r;
+  vec3 n=normalize(normalize(vT)*nm.x+normalize(vB)*nm.y+normalize(vN)*nm.z);
+  float ndv=clamp(dot(n,V),0.,1.);
+  vec3 R=reflect(-V,n);
+  float t=uHue+ink*.22+ndv*1.1+dot(n.xy,vec2(.9,.6))*.85+(vUv.x*.6+vUv.y*.4)*.35;
+  vec3 ir=mix(iri(t),vec3(.95,.93,1.),.34);
+  float env=.35+.65*smoothstep(-.3,.9,R.y);
+  float box=pow(max(dot(R,L1),0.),18.)+.6*pow(max(dot(R,L2),0.),30.);
+  float sp=pow(max(dot(reflect(-L1,n),V),0.),90.);
+  vec3 holo=ir*(.5+.45*env)+vec3(box*.7+sp*1.3);
+  float e=studio(R);
+  vec3 tint=mix(vec3(1.),iri(t+R.x*.6),uIri);
+  vec3 metal=vec3(.86,.87,.9)*e*tint+vec3(sp*1.6);
+  col=mix(holo,metal,uMetal);
+  vec3 inkCol=vec3(.9,.89,.93)*(.28+.72*max(dot(n,L1),0.))+.22*pow(max(dot(reflect(-L1,n),V),0.),8.);
+  inkCol*=mix(vec3(1.),ir,.18);
+  col=mix(col,inkCol,ink*uMatte);
+  col*=.86+.14*smoothstep(0.,.05,-d);
+ }
+ gl_FragColor=vec4(col*A,A);
+}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(o);return o}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,VS));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(pr);
+if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw gl.getProgramInfoLog(pr);
+gl.useProgram(pr);
+const U={};['uPV','uM','uR3','uC','uD','uT','uRad','uThMax','uBase','uNrm','uArt','uInk','uStr','uTile','uHue','uCam','uSize','uMetal','uIri','uOff','uEmb','uMatte','uBack'].forEach(k=>U[k]=gl.getUniformLocation(pr,k));
+
+const W=1,H=1.25,NX=80,NY=100,v=[],ix=[];
+for(let j=0;j<=NY;j++)for(let i=0;i<=NX;i++)v.push(-W/2+W*i/NX,-H/2+H*j/NY,i/NX,j/NY);
+for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const a=j*(NX+1)+i,b=a+1,c=a+NX+1,d=c+1;ix.push(a,b,c,b,d,c)}
+const vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.STATIC_DRAW);
+const ib=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ix),gl.STATIC_DRAW);
+const loc=gl.getAttribLocation(pr,'aP');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,4,gl.FLOAT,false,0,0);
+
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);
+function tex(unit,src,rep){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+ const w=rep?gl.REPEAT:gl.CLAMP_TO_EDGE;gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,w);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,w);
+ if(rep){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);return t}
+
+function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+function artCanvas(){const c=document.createElement('canvas');c.width=1024;c.height=1280;const g=c.getContext('2d');
+ let gr=g.createLinearGradient(0,0,0,1280);gr.addColorStop(0,'#2a1a3a');gr.addColorStop(1,'#120b1a');g.fillStyle=gr;g.fillRect(0,0,1024,1280);
+ g.save();rr(g,88,88,848,848,48);g.clip();g.fillStyle='#1d2a4a';g.fillRect(88,88,848,848);
+ [[300,300,520,'rgba(255,143,163,.9)'],[760,420,480,'rgba(143,122,168,.9)'],[520,820,520,'rgba(80,200,210,.75)']].forEach(([x,y,r,c])=>{const q=g.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,c);q.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=q;g.fillRect(88,88,848,848)});
+ g.restore();
+ g.fillStyle='#f6f0f8';g.font='600 78px "Inter Tight",sans-serif';g.fillText('Midnight Tide',96,1040);
+ g.fillStyle='#b7a6c2';g.font='400 40px Inter,sans-serif';g.fillText('спокойный lo-fi · 2:48',98,1100);
+ rr(g,96,1146,210,72,36);g.fillStyle='#2f2140';g.fill();g.fillStyle='#ff8fa3';g.font='500 38px Inter,sans-serif';g.fillText('♥ 2,4k',128,1195);
+ return c}
+function blurF(a,w,h,r){const t=new Float32Array(a.length),k=1/(2*r+1);
+ for(let it=0;it<3;it++){
+  for(let y=0;y<h;y++){const o=y*w;let q=0;for(let x=-r;x<=r;x++)q+=a[o+Math.min(w-1,Math.max(0,x))];
+   for(let x=0;x<w;x++){t[o+x]=q*k;q+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)]}}
+  for(let x=0;x<w;x++){let q=0;for(let y=-r;y<=r;y++)q+=t[Math.min(h-1,Math.max(0,y))*w+x];
+   for(let y=0;y<h;y++){a[y*w+x]=q*k;q+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x]}}}
+ return a}
+function inkCanvas(){const c=inkText(),w=1024,h=1280,g=c.getContext('2d'),S=g.getImageData(0,0,w,h),d=S.data;
+ const m=new Float32Array(w*h);for(let i=0;i<m.length;i++)m[i]=d[i*4]/255;
+ const a=blurF(m.slice(),w,h,2),b=blurF(m.slice(),w,h,8);
+ for(let i=0;i<m.length;i++){const v=Math.min(1,.55*a[i]+.45*b[i])*255,hi=Math.floor(v);d[i*4+1]=hi;d[i*4+2]=Math.round((v-hi)*255);d[i*4+3]=255}
+ g.putImageData(S,0,0);return c}
+function inkText(){const c=document.createElement('canvas');c.width=1024;c.height=1280;const g=c.getContext('2d');
+ g.fillStyle='#000';g.fillRect(0,0,1024,1280);g.fillStyle='#fff';g.textAlign='center';
+ g.font='800 170px "Inter Tight",sans-serif';g.fillText('LIMITED',512,600);g.fillText('EDITION',512,770);
+ g.font='600 44px "Inter Tight",sans-serif';g.fillText('№ 0427 / 1000',512,1170);return c}
+
+gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
+
+const $=id=>document.getElementById(id);
+const st={peel:.25,str:.1,tile:1,metal:.83,iri:.09,emb:-.1,matte:.3,back:.9,ox:-.26,oy:.28,auto:!matchMedia('(prefers-reduced-motion: reduce)').matches,rx:0,ry:0,tx:0,ty:0,hover:false};
+$('auto').setAttribute('aria-pressed',st.auto);
+[['peel','oPeel'],['str','oStr'],['tile','oTile'],['metal','oMetal'],['iri','oIri'],['emb','oEmb'],['matte','oMatte'],['back','oBack']].forEach(([k,o])=>$(k).addEventListener('input',e=>{st[k]=+e.target.value;$(o).textContent=st[k].toFixed(k==='str'||k==='tile'||k==='emb'||k==='back'?1:2);if(k==='peel'){st.auto=false;$('auto').setAttribute('aria-pressed',false)}}));
+const pad=$('pad'),dot=$('dot');
+function setOff(x,y){st.ox=Math.max(-.5,Math.min(.5,x));st.oy=Math.max(-.5,Math.min(.5,y));
+ dot.style.left=(st.ox+.5)*100+'%';dot.style.top=(.5-st.oy)*100+'%';
+ const t=st.ox.toFixed(2)+' · '+st.oy.toFixed(2);$('oPos').textContent=t;pad.setAttribute('aria-valuetext',t)}
+function padMove(e){const r=pad.getBoundingClientRect();setOff((e.clientX-r.left)/r.width-.5,.5-(e.clientY-r.top)/r.height)}
+pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);padMove(e)});
+pad.addEventListener('pointermove',e=>{if(pad.hasPointerCapture(e.pointerId))padMove(e)});
+pad.addEventListener('dblclick',()=>setOff(0,0));
+pad.addEventListener('keydown',e=>{const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key];if(k){e.preventDefault();setOff(st.ox+k[0]*.02,st.oy+k[1]*.02)}});
+setOff(st.ox,st.oy);
+$('auto').addEventListener('click',()=>{st.auto=!st.auto;$('auto').setAttribute('aria-pressed',st.auto)});
+stage.addEventListener('pointermove',e=>{const r=stage.getBoundingClientRect();st.ty=((e.clientX-r.left)/r.width-.5)*1.1;st.tx=-((e.clientY-r.top)/r.height-.5)*.9;st.hover=true});
+stage.addEventListener('pointerleave',()=>{st.hover=false});
+stage.addEventListener('pointerup',e=>{if(e.pointerType!=='mouse')st.hover=false});
+
+function persp(f,a,n,fa){const t=1/Math.tan(f/2);return[t/a,0,0,0,0,t,0,0,0,0,(fa+n)/(n-fa),-1,0,0,2*fa*n/(n-fa),0]}
+function size(){const d=Math.min(devicePixelRatio||1,2),w=stage.clientWidth,h=stage.clientHeight;cv.width=Math.round(w*d);cv.height=Math.round(h*d);gl.viewport(0,0,cv.width,cv.height)}
+const ro=new ResizeObserver(size);ro.observe(stage);size();
+
+const D=[1/Math.hypot(1,1.1),1.1/Math.hypot(1,1.1)];
+gl.uniform2f(U.uC,-W/2,-H/2);gl.uniform2f(U.uD,D[0],D[1]);gl.uniform2f(U.uSize,W,H);
+gl.uniform1f(U.uRad,.09);gl.uniform1f(U.uThMax,2.5);
+gl.uniform1i(U.uNrm,0);gl.uniform1i(U.uArt,1);gl.uniform1i(U.uInk,2);
+
+let t0=performance.now(),last=t0;
+function frame(now){
+ const dt=Math.min((now-last)/1000,.05);last=now;const t=(now-t0)/1000;
+ let tx=st.tx,ty=st.ty;
+ if(!st.hover){tx=st.auto?Math.sin(t*.7)*.18:0;ty=st.auto?Math.sin(t*.5+1)*.3:0}
+ const k=1-Math.exp(-dt*6);st.rx+=(tx-st.rx)*k;st.ry+=(ty-st.ry)*k;
+ if(st.auto){st.peel=.42*(.5-.5*Math.cos(t*.6));$('peel').value=st.peel;$('oPeel').textContent=st.peel.toFixed(2)}
+ const a=cv.width/cv.height,f=32*Math.PI/180,dist=Math.max(H*1.3,W*1.3/a)/(2*Math.tan(f/2));
+ const P=persp(f,a,.1,20);P[14]+=0;const PV=P.slice();
+ // view = translate(0,0,-dist): PV = P * T
+ for(let i=0;i<4;i++)PV[12+i]=P[8+i]*-dist+P[12+i];
+ const cx=Math.cos(st.rx),sx=Math.sin(st.rx),cy=Math.cos(st.ry),sy=Math.sin(st.ry);
+ // R = Ry * Rx (column-major)
+ const R3=[cy,0,-sy, sy*sx,cx,cy*sx, sy*cx,-sx,cy*cx];
+ const M=[R3[0],R3[1],R3[2],0,R3[3],R3[4],R3[5],0,R3[6],R3[7],R3[8],0,0,0,0,1];
+ gl.uniformMatrix4fv(U.uPV,false,PV);gl.uniformMatrix4fv(U.uM,false,M);gl.uniformMatrix3fv(U.uR3,false,R3);
+ gl.uniform3f(U.uCam,0,0,dist);gl.uniform1f(U.uT,st.peel*1.15);
+ gl.uniform1f(U.uStr,st.str);gl.uniform1f(U.uMetal,st.metal);gl.uniform1f(U.uIri,st.iri);gl.uniform1f(U.uEmb,st.emb);gl.uniform1f(U.uMatte,st.matte);gl.uniform1f(U.uBack,st.back);gl.uniform2f(U.uOff,st.ox,st.oy);gl.uniform1f(U.uTile,st.tile);gl.uniform1f(U.uHue,t*.03);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.uniform1f(U.uBase,1);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_SHORT,0);
+ gl.uniform1f(U.uBase,0);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_SHORT,0);
+ requestAnimationFrame(frame)}
+
+const img=new Image();
+img.onload=()=>{(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>{tex(0,img,true);tex(1,artCanvas(),false);tex(2,inkCanvas(),false);requestAnimationFrame(frame)})};
+img.src='normal.jpg';
+}
+try{main()}catch(e){document.getElementById('err').hidden=false;document.getElementById('err').textContent='Ошибка WebGL: '+e;console.error(e)}
+</script>
+</body>
+</html>
