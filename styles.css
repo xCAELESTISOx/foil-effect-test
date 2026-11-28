@@ -1,0 +1,212 @@
+:root {
+  color-scheme: dark;
+  --bg: #1a0f1f;
+  --text: #f6f0f8;
+  --muted: #b7a6c2;
+  --accent: #ff8fa3;
+  --line: #3a2742;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(120% 80% at 50% 35%, #2b1834 0%, var(--bg) 60%) var(--bg);
+  color: var(--text);
+  font: 16px/1.55 Inter, system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(20px, 4vw, 44px) max(4vw, 16px) 40px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font: 600 clamp(28px, 5vw, 40px) / 1.05 "Inter Tight", Inter, sans-serif;
+  text-wrap: balance;
+}
+
+.lead {
+  max-width: 60ch;
+  margin: 0 0 4px;
+  color: var(--muted);
+}
+
+/* ---- WebGL stage ---- */
+
+.stage {
+  position: relative;
+  height: clamp(420px, 66vh, 680px);
+  touch-action: none;
+  cursor: grab;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 30px 40px rgba(0, 0, 0, 0.55));
+}
+
+.error {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.error[hidden] {
+  display: none;
+}
+
+/* ---- Controls ---- */
+
+.controls {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 14px 20px;
+  padding: 18px 0;
+  border-top: 1px solid var(--line);
+}
+
+.sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 20px;
+}
+
+.controls label,
+.pad-field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+input[type="range"] {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+button {
+  grid-column: 1 / -1;
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: #2a1b31;
+  color: var(--text);
+  font: 500 15px Inter, sans-serif;
+  cursor: pointer;
+}
+
+button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #2a0f17;
+}
+
+button:focus-visible,
+input:focus-visible,
+.pad:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* 2D pad for the texture offset: crosshair lines + a draggable dot. */
+.pad {
+  position: relative;
+  width: 100%;
+  max-width: 200px;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background:
+    linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat,
+    linear-gradient(90deg, var(--line), var(--line)) center / 100% 1px no-repeat,
+    #22152a;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.pad-dot {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 4px rgba(255, 143, 163, 0.25);
+  pointer-events: none;
+}
+
+/* ---- Notes ---- */
+
+details {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+summary {
+  min-height: 32px;
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+details li {
+  margin: 6px 0;
+}
+
+code {
+  color: var(--text);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pad {
+    max-width: none;
+    height: 180px;
+    aspect-ratio: auto;
+  }
+}
